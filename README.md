@@ -24,7 +24,7 @@ YoPix is a web application that converts any image into a true 16×16 pixel art 
   - **AI Generation**: Create custom pixel art using [Google Gemini 2.0 Flash](https://ai.google.dev/gemini-api)
 - **Advanced Pixel Editing**:
   - **Color Palette**: Choose from 2 to 256 colors
-  - **Interactive Editor**: Fine-tune your pixel art with a powerful editor with standard image editing tools
+  - **Interactive Editor**: Fine-tune your pixel art with brush, paint bucket, eraser, and eyedropper tools (with both desktop mouse and mobile/iPhone touch support)
   - **Undo/Redo**: Track your changes with history
 - **Client-Side Processing**: All image conversion happens in the browser
 - **Download & Share**: View, download, and share your pixel art creations

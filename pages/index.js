@@ -635,7 +635,7 @@ export default function Home() {
             ) : pixelatedImage || editedImage ? (
               <div>
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
-                  <div className="flex items-center space-x-4">
+                  <div className="flex flex-wrap items-center gap-3">
                     {!isBlankCanvas && (
                       <button
                         onClick={handleBackToCropping}
