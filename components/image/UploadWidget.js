@@ -4,7 +4,6 @@ import YotoIconsSearch from './YotoIconsSearch';
 import EmojiPicker from './EmojiPicker';
 
 const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
-  const [imageUrl, setImageUrl] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [showYotoIconsSearch, setShowYotoIconsSearch] = useState(false);
@@ -60,7 +59,6 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
       const reader = new FileReader();
       reader.onload = () => {
         const dataUrl = reader.result;
-        setImageUrl('');
         onImageUpload(dataUrl);
       };
       reader.readAsDataURL(file);
@@ -74,46 +72,6 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
     },
     maxFiles: 1
   });
-
-  const handleUrlSubmit = async (e) => {
-    e.preventDefault();
-    
-    if (!imageUrl.trim()) {
-      setError('Please enter an image URL');
-      return;
-    }
-    
-    try {
-      setIsLoading(true);
-      setError(null);
-      console.log('Fetching image from URL:', imageUrl);
-      
-      // Use our server-side API endpoint to fetch the image
-      const response = await fetch('/api/fetch-image', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ url: imageUrl }),
-      });
-      
-      const data = await response.json();
-      console.log('API response status:', response.status);
-      
-      if (!response.ok) {
-        console.error('API error:', data.error);
-        throw new Error(data.error || 'Failed to fetch image');
-      }
-      
-      console.log('Image fetched successfully');
-      onImageUpload(data.dataUrl);
-      setIsLoading(false);
-    } catch (error) {
-      console.error('Error in handleUrlSubmit:', error);
-      setError(error.message || 'An error occurred while fetching the image');
-      setIsLoading(false);
-    }
-  };
 
   const handleYotoIconSelect = async (iconData) => {
     try {
@@ -216,29 +174,6 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
               </p>
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            <div className="flex-1 h-px bg-gray-300"></div>
-            <span className="text-gray-500">or</span>
-            <div className="flex-1 h-px bg-gray-300"></div>
-          </div>
-
-          <form onSubmit={handleUrlSubmit} className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="url"
-              value={imageUrl}
-              onChange={(e) => setImageUrl(e.target.value)}
-              placeholder="Enter image URL"
-              className="flex-1 min-w-0 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="px-6 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
-            >
-              {isLoading ? 'Loading...' : 'Load URL'}
-            </button>
-          </form>
 
           {error && (
             <div className="text-red-500 text-sm mt-2">
