@@ -1,6 +1,25 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { RgbaStringColorPicker } from "react-colorful";
 
+const DEFAULT_STARTER_PALETTE = [
+  { r: 0, g: 0, b: 0, a: 255, rgba: 'rgba(0,0,0,1)', hex: '#000000' },
+  { r: 255, g: 255, b: 255, a: 255, rgba: 'rgba(255,255,255,1)', hex: '#ffffff' },
+  { r: 239, g: 68, b: 68, a: 255, rgba: 'rgba(239,68,68,1)', hex: '#ef4444' },
+  { r: 249, g: 115, b: 22, a: 255, rgba: 'rgba(249,115,22,1)', hex: '#f97316' },
+  { r: 250, g: 204, b: 21, a: 255, rgba: 'rgba(250,204,21,1)', hex: '#facc15' },
+  { r: 132, g: 204, b: 22, a: 255, rgba: 'rgba(132,204,22,1)', hex: '#84cc16' },
+  { r: 34, g: 197, b: 94, a: 255, rgba: 'rgba(34,197,94,1)', hex: '#22c55e' },
+  { r: 20, g: 184, b: 166, a: 255, rgba: 'rgba(20,184,166,1)', hex: '#14b8a6' },
+  { r: 56, g: 189, b: 248, a: 255, rgba: 'rgba(56,189,248,1)', hex: '#38bdf8' },
+  { r: 59, g: 130, b: 246, a: 255, rgba: 'rgba(59,130,246,1)', hex: '#3b82f6' },
+  { r: 99, g: 102, b: 241, a: 255, rgba: 'rgba(99,102,241,1)', hex: '#6366f1' },
+  { r: 168, g: 85, b: 247, a: 255, rgba: 'rgba(168,85,247,1)', hex: '#a855f7' },
+  { r: 236, g: 72, b: 153, a: 255, rgba: 'rgba(236,72,153,1)', hex: '#ec4899' },
+  { r: 146, g: 64, b: 14, a: 255, rgba: 'rgba(146,64,14,1)', hex: '#92400e' },
+  { r: 156, g: 163, b: 175, a: 255, rgba: 'rgba(156,163,175,1)', hex: '#9ca3af' },
+  { r: 75, g: 85, b: 99, a: 255, rgba: 'rgba(75,85,99,1)', hex: '#4b5563' },
+];
+
 const PixelEditor = ({ 
   pixelatedImageUrl, // The pixelated image result from PixelArtProcessor
   originalImageUrl, // The original cropped image
@@ -197,11 +216,13 @@ const PixelEditor = ({
       hex: 'transparent'
     };
     
-    // Combine transparent color with extracted colors
-    const allColors = [transparentColor, ...extractedColors];
+    // Seed a starter palette when starting from a blank transparent canvas
+    const baseColors = extractedColors.length > 0 ? extractedColors : DEFAULT_STARTER_PALETTE;
+    const allColors = [transparentColor, ...baseColors];
+    const initialColor = allColors[1] || allColors[0];
     setColors(allColors);
-    setSelectedColor(allColors[0]);
-    setCustomColor(allColors[0].hex);
+    setSelectedColor(initialColor);
+    setCustomColor(initialColor.hex);
     
     // Initialize history with the current state
     const initialState = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -1291,6 +1312,8 @@ const PixelEditor = ({
     console.log('[DEBUG] Canvas reference updated');
   }, [canvasRef.current]);
 
+  const isBlankCanvas = Boolean(metadata?.isBlankCanvas);
+
   return (
     <div className="pixel-editor max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div className="mb-4">
@@ -1313,16 +1336,18 @@ const PixelEditor = ({
             >
               Editor Canvas
             </button>
-            <button
-              onClick={() => handleTabSwitch('original')}
-              className={`px-4 py-2 text-sm font-medium rounded-t-lg -mb-px ${
-                activeTab === 'original'
-                  ? 'text-blue-600 border-x border-t border-b-white border-gray-200 bg-white'
-                  : 'text-gray-500 hover:text-gray-700 border-b border-gray-200'
-              }`}
-            >
-              Original Image
-            </button>
+            {!isBlankCanvas && (
+              <button
+                onClick={() => handleTabSwitch('original')}
+                className={`px-4 py-2 text-sm font-medium rounded-t-lg -mb-px ${
+                  activeTab === 'original'
+                    ? 'text-blue-600 border-x border-t border-b-white border-gray-200 bg-white'
+                    : 'text-gray-500 hover:text-gray-700 border-b border-gray-200'
+                }`}
+              >
+                Original Image
+              </button>
+            )}
           </div>
 
           {/* Canvas Display Area */}

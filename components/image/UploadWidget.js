@@ -3,14 +3,16 @@ import { useDropzone } from 'react-dropzone';
 import UnsplashSearch from './UnsplashSearch';
 import AiImageGenerator from './AiImageGenerator';
 import YotoIconsSearch from './YotoIconsSearch';
+import EmojiPicker from './EmojiPicker';
 
-const UploadWidget = ({ onImageUpload, onDirectPixelEdit }) => {
+const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
   const [imageUrl, setImageUrl] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
   const [showUnsplashSearch, setShowUnsplashSearch] = useState(false);
   const [showYotoIconsSearch, setShowYotoIconsSearch] = useState(false);
   const [showAiInput, setShowAiInput] = useState(false);
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [aiInitialPrompt, setAiInitialPrompt] = useState('');
   const [attributionInfo, setAttributionInfo] = useState(null);
 
@@ -167,28 +169,68 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit }) => {
     }
   };
 
+  const handleEmojiSelect = (dataUrl, metadata) => {
+    setShowEmojiPicker(false);
+    setAttributionInfo(null);
+    if (onEmojiSelect) {
+      onEmojiSelect(dataUrl, metadata);
+    } else {
+      onImageUpload(dataUrl, metadata?.query || 'emoji');
+    }
+  };
+
+  const handleBlankCanvas = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const blankDataUrl = canvas.toDataURL('image/png');
+    setAttributionInfo(null);
+    const metadata = {
+      query: 'blank-canvas',
+      source: 'canvas',
+      isBlankCanvas: true,
+    };
+    if (onDirectPixelEdit) {
+      onDirectPixelEdit(blankDataUrl, metadata);
+    } else {
+      onImageUpload(blankDataUrl, 'blank-canvas');
+    }
+  };
+
   return (
     <div className="w-full">
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-all duration-200 p-6">
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <button
               onClick={() => setShowUnsplashSearch(true)}
-              className="flex-1 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               Search Unsplash
             </button>
             <button
               onClick={() => setShowYotoIconsSearch(true)}
-              className="flex-1 px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-500"
+              className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-500"
             >
               Search Yoto Icons
             </button>
             <button
               onClick={() => setShowAiInput(true)}
-              className="flex-1 px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-500"
             >
               Generate with AI
+            </button>
+            <button
+              onClick={() => setShowEmojiPicker(true)}
+              className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            >
+              Choose Emoji
+            </button>
+            <button
+              onClick={handleBlankCanvas}
+              className="px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
+            >
+              Blank Canvas
             </button>
           </div>
 
@@ -272,6 +314,17 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit }) => {
                 setAiInitialPrompt('');
               }}
               initialPrompt={aiInitialPrompt}
+            />
+          </div>
+        </div>
+      )}
+
+      {showEmojiPicker && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-3xl w-full shadow-xl overflow-hidden">
+            <EmojiPicker
+              onEmojiSelect={handleEmojiSelect}
+              onClose={() => setShowEmojiPicker(false)}
             />
           </div>
         </div>

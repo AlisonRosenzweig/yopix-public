@@ -19,6 +19,8 @@ YoPix is a web application that converts any image into a true 16×16 pixel art 
   - **URL Input**: Direct image URL input
   - **Unsplash Search**: Browse and use high-quality photos from [Unsplash](https://unsplash.com)
   - **Yoto Icons**: Search and edit pixel-perfect icons from [Yoto Icons](https://www.yotoicons.com)
+  - **Emoji Picker**: Search or type any emoji and convert it directly into 16×16 pixel art
+  - **Blank Canvas**: Start drawing 16×16 pixel art from scratch with a starter color palette
   - **AI Generation**: Create custom pixel art using [Google Gemini 2.0 Flash](https://ai.google.dev/gemini-api)
 - **Advanced Pixel Editing**:
   - **Color Palette**: Choose from 2 to 256 colors

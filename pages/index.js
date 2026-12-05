@@ -29,6 +29,7 @@ export default function Home() {
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const [showNewImageModal, setShowNewImageModal] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
+  const [imageMetadata, setImageMetadata] = useState(null);
 
   // Utility function to add debug messages with timestamps
   const addDebugMessage = (message) => {
@@ -60,12 +61,13 @@ export default function Home() {
   const handleImageUpload = (imageUrl, prompt = '') => {
     try {
       console.log('[DEBUG] Processing new image upload');
-      const cleanPrompt = prompt.trim();
+      const cleanPrompt = typeof prompt === 'string' ? prompt.trim() : '';
       setError(null);
       setSourceImage(imageUrl);
       setPreprocessedImage(null);
       setPixelatedImage(null);
       setEditedImage(null);
+      setImageMetadata(null);
       setIsPreprocessing(true);
       setIsProcessing(false);
       setAiPrompt(cleanPrompt);
@@ -73,6 +75,32 @@ export default function Home() {
       console.error('Error handling image upload:', err);
       setError('Failed to process the uploaded image.');
       setIsPreprocessing(false);
+      setIsProcessing(false);
+    }
+  };
+
+  /**
+   * Handles emoji selection, skipping cropping and going straight to pixelation
+   * @param {string} dataUrl - Rendered transparent PNG data URL of the emoji
+   * @param {Object} metadata - Metadata describing the chosen emoji
+   */
+  const handleEmojiSelect = (dataUrl, metadata = null) => {
+    try {
+      console.log('[DEBUG] Processing emoji selection');
+      setError(null);
+      setSourceImage(dataUrl);
+      setPreprocessedImage(dataUrl);
+      setPixelatedImage(null);
+      setEditedImage(null);
+      setHasEditedPixels(false);
+      setImageMetadata(metadata);
+      setAiPrompt(metadata?.query || 'emoji');
+      setIsPreprocessing(false);
+      setIsEditing(false);
+      setIsProcessing(true);
+    } catch (err) {
+      console.error('Error handling emoji selection:', err);
+      setError('Failed to convert the selected emoji.');
       setIsProcessing(false);
     }
   };
@@ -104,7 +132,7 @@ export default function Home() {
   const handleProcessingComplete = (result) => {
     try {
       console.log('[DEBUG] Pixel art processing completed');
-      setPixelatedImage(result);
+      setPixelatedImage(imageMetadata ? { ...result, metadata: imageMetadata } : result);
       setIsProcessing(false);
     } catch (err) {
       console.error('Error completing processing:', err);
@@ -122,8 +150,11 @@ export default function Home() {
       setPreprocessedImage(null);
       setPixelatedImage(null);
       setEditedImage(null);
+      setImageMetadata(null);
       setIsPreprocessing(false);
       setIsProcessing(false);
+      setIsEditing(false);
+      setHasEditedPixels(false);
       setError(null);
       setAiPrompt('');
       sessionStorage.removeItem('yopix_crop_settings');
@@ -384,7 +415,8 @@ export default function Home() {
       setError(null);
       setSourceImage(imageUrl);
       setPreprocessedImage(imageUrl);
-      setPixelatedImage({ url: imageUrl, metadata });
+      setImageMetadata(metadata || null);
+      setPixelatedImage({ url: imageUrl, download: imageUrl, metadata });
       setEditedImage(null);
       setIsPreprocessing(false);
       setIsProcessing(false);
@@ -395,6 +427,34 @@ export default function Home() {
       setIsEditing(false);
     }
   };
+
+  const getDownloadFilename = () => {
+    if (editedImage?.filename) {
+      return editedImage.filename;
+    }
+    const meta = pixelatedImage?.metadata || imageMetadata;
+    if (meta) {
+      const parts = ['yopix'];
+      if (meta.query) {
+        parts.push(meta.query.replace(/\s+/g, '+'));
+      }
+      if (meta.source) {
+        parts.push(meta.source);
+      }
+      if (meta.author) {
+        parts.push(meta.author);
+      }
+      if (meta.source === 'emoji' && !editedImage) {
+        parts.push(`${colorCount}colors`);
+      } else {
+        parts.push('edited');
+      }
+      return `${parts.join('-')}.png`;
+    }
+    return `yopix-${aiPrompt ? aiPrompt.toLowerCase().replace(/[^a-z0-9]/g, '-') : 'pixel-art'}-${colorCount}colors${editedImage ? '-edited' : ''}.png`;
+  };
+
+  const isBlankCanvas = Boolean(pixelatedImage?.metadata?.isBlankCanvas || imageMetadata?.isBlankCanvas);
 
   return (
     <div className="flex flex-col min-h-screen bg-gray-50">
@@ -460,6 +520,7 @@ export default function Home() {
             <UploadWidget 
               onImageUpload={handleImageUpload} 
               onDirectPixelEdit={handleDirectPixelEdit}
+              onEmojiSelect={handleEmojiSelect}
             />
           </div>
         )}
@@ -556,28 +617,36 @@ export default function Home() {
                 pixelatedImageUrl={pixelatedImage.url || pixelatedImage}
                 originalImageUrl={preprocessedImage}
                 colorCount={colorCount}
-                metadata={pixelatedImage.metadata}
+                metadata={pixelatedImage.metadata || imageMetadata}
                 editedImageUrl={editedImage?.dataUrl}
                 onComplete={(dataUrl, filename) => {
                   setEditedImage({ dataUrl, filename });
                   setIsEditing(false);
                 }}
-                onCancel={() => setIsEditing(false)}
+                onCancel={() => {
+                  if (isBlankCanvas && !editedImage) {
+                    handleReset();
+                  } else {
+                    setIsEditing(false);
+                  }
+                }}
                 onEditStateChange={setHasEditedPixels}
               />
             ) : pixelatedImage || editedImage ? (
               <div>
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
                   <div className="flex items-center space-x-4">
-                    <button
-                      onClick={handleBackToCropping}
-                      className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 flex items-center"
-                    >
-                      <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
-                        <path fillRule="evenodd" d="M9.707 14.707a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 1.414L7.414 9H15a1 1 0 110 2H7.414l2.293 2.293a1 1 0 010 1.414z" clipRule="evenodd" />
-                      </svg>
-                      Return to Cropping
-                    </button>
+                    {!isBlankCanvas && (
+                      <button
+                        onClick={handleBackToCropping}
+                        className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500 flex items-center"
+                      >
+                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-2" viewBox="0 0 20 20" fill="currentColor">
+                          <path fillRule="evenodd" d="M9.707 14.707a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 1.414L7.414 9H15a1 1 0 110 2H7.414l2.293 2.293a1 1 0 010 1.414z" clipRule="evenodd" />
+                        </svg>
+                        Return to Cropping
+                      </button>
+                    )}
                     <button
                       onClick={handleNewImageClick}
                       className="px-4 py-2 bg-gray-100 text-gray-600 rounded-lg hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-300 flex items-center"
@@ -599,7 +668,7 @@ export default function Home() {
                     </button>
                   </div>
 
-                  {!editedImage && (
+                  {!editedImage && !isBlankCanvas && (
                     <div className="w-full sm:w-auto flex flex-col sm:items-end">
                       <div className="mb-2">
                         <span className="font-medium">Color Count:</span>
@@ -656,15 +725,17 @@ export default function Home() {
                 </div>
                 
                 <div className="flex flex-col md:flex-row gap-8 mb-6">
-                  <div className="flex-1 hidden lg:block">
-                    <h3 className="font-medium mb-2">Original Image</h3>
-                    <ImagePreview 
-                      imageUrl={preprocessedImage} 
-                      pixelatedImageUrl={null}
-                      forceOriginal={true} 
-                    />
-                  </div>
-                  <div className="flex-1">
+                  {!isBlankCanvas && (
+                    <div className="flex-1 hidden lg:block">
+                      <h3 className="font-medium mb-2">Original Image</h3>
+                      <ImagePreview 
+                        imageUrl={preprocessedImage} 
+                        pixelatedImageUrl={null}
+                        forceOriginal={true} 
+                      />
+                    </div>
+                  )}
+                  <div className={`flex-1 ${isBlankCanvas ? 'max-w-md mx-auto w-full' : ''}`}>
                     <h3 className="font-medium mb-2">
                       {editedImage ? 'Edited Pixel Art' : 'Pixelated Result'}
                     </h3>
@@ -678,12 +749,8 @@ export default function Home() {
                 
                 <div className="flex justify-end">
                   <DownloadButton
-                    imageUrl={editedImage ? editedImage.dataUrl : (pixelatedImage.download || pixelatedImage)}
-                    filename={
-                      pixelatedImage.metadata 
-                        ? `yopix-${pixelatedImage.metadata.query.replace(/\s+/g, '+')}-${pixelatedImage.metadata.source}-${pixelatedImage.metadata.author}-edited.png`
-                        : `yopix-${aiPrompt ? aiPrompt.toLowerCase().replace(/[^a-z0-9]/g, '-') : 'pixel-art'}-${colorCount}colors${editedImage ? '-edited' : ''}.png`
-                    }
+                    imageUrl={editedImage ? editedImage.dataUrl : (pixelatedImage.download || pixelatedImage.url || pixelatedImage)}
+                    filename={getDownloadFilename()}
                   />
                 </div>
               </div>
