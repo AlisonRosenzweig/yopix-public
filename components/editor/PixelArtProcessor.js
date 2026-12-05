@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getPremadePaletteRgb } from '../../lib/palettes';
 
-const PixelArtProcessor = ({ imageUrl, onProcessingComplete, onError, colorCount = 8 }) => {
+const PixelArtProcessor = ({ imageUrl, onProcessingComplete, onError, colorCount = 8, paletteId = 'auto' }) => {
   const [isProcessing, setIsProcessing] = useState(true);
   const [error, setError] = useState(null);
   const [lastProcessedUrl, setLastProcessedUrl] = useState(null);
@@ -16,37 +17,26 @@ const PixelArtProcessor = ({ imageUrl, onProcessingComplete, onError, colorCount
     };
   }, []);
 
-  // Process image when imageUrl or colorCount changes
+  // Process image when imageUrl, colorCount, or paletteId changes
   useEffect(() => {
     if (!imageUrl) return;
     
-    // If only colorCount changed and we already have the image loaded, we can skip loading it again
-    const isColorCountChangeOnly = imageUrl === lastProcessedUrl && hiddenImgRef.current && hiddenImgRef.current.complete;
+    // If only colorCount or paletteId changed and we already have the image loaded, we can skip loading it again
+    const isSettingsChangeOnly = imageUrl === lastProcessedUrl && hiddenImgRef.current && hiddenImgRef.current.complete;
     
-    if (isColorCountChangeOnly) {
-      console.log(`Color count changed to ${colorCount}, reprocessing image`);
+    if (isSettingsChangeOnly) {
+      console.log(`Settings changed (colors=${colorCount}, palette=${paletteId}), reprocessing image`);
       processLoadedImage(hiddenImgRef.current);
     } else {
       setLastProcessedUrl(imageUrl);
       loadAndProcessImage();
     }
-  }, [imageUrl, colorCount, lastProcessedUrl, onProcessingComplete, onError]);
+  }, [imageUrl, colorCount, paletteId, lastProcessedUrl, onProcessingComplete, onError]);
 
   const loadAndProcessImage = async () => {
     try {
       setIsProcessing(true);
       setError(null);
-
-      // Check if pixelit is available
-      if (!window.pixelit) {
-        console.error('Pixelit library not available');
-        setError('Pixelit library not loaded. Please refresh the page and try again.');
-        setIsProcessing(false);
-        if (onError) onError('Pixelit library not loaded. Please refresh the page and try again.');
-        return;
-      }
-
-      console.log('Pixelit library is available:', !!window.pixelit);
 
       // Create hidden image if it doesn't exist
       if (!hiddenImgRef.current) {
@@ -91,39 +81,30 @@ const PixelArtProcessor = ({ imageUrl, onProcessingComplete, onError, colorCount
     if (!isMountedRef.current) return;
     
     try {
-      console.log(`Processing image with ${colorCount} colors, dimensions:`, img.width, 'x', img.height);
-      console.log(`Memory usage: ${performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1024 / 1024) + 'MB' : 'Not available'}`);
+      console.log(`Processing image with ${paletteId === 'auto' ? `${colorCount} colors` : `palette ${paletteId}`}, dimensions:`, img.width, 'x', img.height);
       
       // Verify the image has loaded properly
       if (img.width === 0 || img.height === 0) {
         throw new Error('Source image has zero dimensions');
       }
       
-      // Create a source canvas for the original image
-      const sourceCanvas = document.createElement('canvas');
-      sourceCanvas.width = img.width;
-      sourceCanvas.height = img.height;
-      const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
-      sourceCtx.drawImage(img, 0, 0);
-      
-      // Verify the canvas has content
-      try {
-        const checkData = sourceCtx.getImageData(0, 0, 1, 1);
-        console.log('Source canvas data check (first pixel):', checkData.data);
-      } catch (e) {
-        console.error('Failed to get image data from source canvas:', e);
-      }
-      
-      console.time('extractColors');
-      // Extract representative colors from the image - ENSURE we pass colorCount here
-      const customPalette = extractRepresentativeColors(sourceCanvas, colorCount);
-      console.timeEnd('extractColors');
-      console.log('Extracted palette with', customPalette.length, 'colors:', customPalette.slice(0, 3));
-      
-      // Validate palette has the correct number of colors
-      if (customPalette.length > colorCount) {
-        console.warn(`Palette has ${customPalette.length} colors, limiting to ${colorCount}`);
-        customPalette.length = colorCount;
+      let customPalette;
+      const isPremade = paletteId && paletteId !== 'auto';
+
+      if (isPremade) {
+        customPalette = getPremadePaletteRgb(paletteId);
+      } else {
+        // Create a source canvas for the original image
+        const sourceCanvas = document.createElement('canvas');
+        sourceCanvas.width = img.width;
+        sourceCanvas.height = img.height;
+        const sourceCtx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+        sourceCtx.drawImage(img, 0, 0);
+
+        customPalette = extractRepresentativeColors(sourceCanvas, colorCount);
+        if (customPalette.length > colorCount) {
+          customPalette.length = colorCount;
+        }
       }
       
       // Create the pixelation canvas (16x16)
@@ -135,17 +116,7 @@ const PixelArtProcessor = ({ imageUrl, onProcessingComplete, onError, colorCount
       // Draw the image at 16x16 resolution
       pixelCtx.drawImage(img, 0, 0, 16, 16);
       
-      // Verify the pixelation canvas has content
-      try {
-        const checkData = pixelCtx.getImageData(0, 0, 1, 1);
-        console.log('Pixelation canvas data check (first pixel):', checkData.data);
-      } catch (e) {
-        console.error('Failed to get image data from pixelation canvas:', e);
-      }
-      
-      // Skip pixelit library and use enhanced fallback method directly
-      console.log('Using enhanced pixelation method with', colorCount, 'colors');
-      enhancedPixelation(pixelCanvas, customPalette);
+      enhancedPixelation(pixelCanvas, customPalette, isPremade);
       
     } catch (err) {
       console.error('Error processing canvas:', err);
@@ -159,24 +130,19 @@ const PixelArtProcessor = ({ imageUrl, onProcessingComplete, onError, colorCount
   };
   
   // Enhanced pixelation method as the primary method
-  const enhancedPixelation = (pixelCanvas, palette) => {
+  const enhancedPixelation = (pixelCanvas, palette, isPremade = false) => {
     try {
       console.log('Starting enhanced pixelation with', palette.length, 'colors');
       console.time('enhancedPixelation');
       
-      // Ensure palette size matches colorCount
-      if (palette.length > colorCount) {
+      // Ensure palette size matches colorCount only for auto quantization
+      if (!isPremade && palette.length > colorCount) {
         console.warn(`Reducing palette from ${palette.length} to ${colorCount} colors in enhancedPixelation`);
         palette = palette.slice(0, colorCount);
       }
       
-      // Get the canvas context and image data
-      const ctx = pixelCanvas.getContext('2d', { willReadFrequently: true });
-      const imageData = ctx.getImageData(0, 0, pixelCanvas.width, pixelCanvas.height);
-      const pixels = imageData.data;
-      
       // Apply the color palette to the pixels
-      applyColorPalette(pixelCanvas, palette);
+      applyColorPalette(pixelCanvas, palette, isPremade);
       
       // Create a downloadable 16x16 version
       const downloadableUrl = pixelCanvas.toDataURL('image/png');
@@ -244,7 +210,7 @@ const PixelArtProcessor = ({ imageUrl, onProcessingComplete, onError, colorCount
   };
 
   // Apply color palette to canvas with improved algorithm
-  const applyColorPalette = (canvas, palette) => {
+  const applyColorPalette = (canvas, palette, isPremade = false) => {
     console.log('Applying color palette with', palette.length, 'colors to canvas', canvas.width, 'x', canvas.height);
     
     // Ensure we have a valid palette with the correct number of colors
@@ -254,8 +220,8 @@ const PixelArtProcessor = ({ imageUrl, onProcessingComplete, onError, colorCount
       palette = [[0, 0, 0], [255, 255, 255]];
     }
     
-    // Make sure we're actually limiting to the correct number of colors
-    if (palette.length > colorCount) {
+    // Make sure we're actually limiting to the correct number of colors for auto mode
+    if (!isPremade && palette.length > colorCount) {
       console.log(`Limiting palette from ${palette.length} to ${colorCount} colors`);
       palette = palette.slice(0, colorCount);
     }

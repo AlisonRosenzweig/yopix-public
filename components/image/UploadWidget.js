@@ -1,116 +1,65 @@
 import { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
-import YotoIconsSearch from './YotoIconsSearch';
 import EmojiPicker from './EmojiPicker';
 
 const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
-  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [showYotoIconsSearch, setShowYotoIconsSearch] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
-  // Function to check if a file is an animated GIF
   const isAnimatedGif = async (file) => {
-    // First check if it's a GIF by file type
     if (file.type !== 'image/gif') {
       return false;
     }
-    
-    // Read the file to check for animation
+
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = (event) => {
-        const arrayBuffer = event.target.result;
-        const bytes = new Uint8Array(arrayBuffer);
-        
-        // Check for multiple image frames in GIF
-        // GIF header + Application Extension + Graphic Control Extension
+        const bytes = new Uint8Array(event.target.result);
         let frameCount = 0;
         for (let i = 0; i < bytes.length - 3; i++) {
-          // Look for graphic control extension blocks
-          if (bytes[i] === 0x21 && bytes[i + 1] === 0xF9 && bytes[i + 2] === 0x04) {
+          if (bytes[i] === 0x21 && bytes[i + 1] === 0xf9 && bytes[i + 2] === 0x04) {
             frameCount++;
           }
         }
-        
-        // If more than one frame, it's an animated GIF
         resolve(frameCount > 1);
       };
       reader.readAsArrayBuffer(file);
     });
   };
 
-  const onDrop = useCallback(async (acceptedFiles) => {
-    if (acceptedFiles && acceptedFiles.length > 0) {
-      setError(null);
-      const file = acceptedFiles[0];
-      
-      if (!file.type.startsWith('image/')) {
-        setError('Please upload an image file');
-        return;
-      }
-      
-      // Check if file is an animated GIF
-      if (await isAnimatedGif(file)) {
-        setError('Animated GIFs are not supported. Please upload a static image.');
-        return;
-      }
-      
-      const reader = new FileReader();
-      reader.onload = () => {
-        const dataUrl = reader.result;
-        onImageUpload(dataUrl);
-      };
-      reader.readAsDataURL(file);
-    }
-  }, [onImageUpload]);
+  const onDrop = useCallback(
+    async (acceptedFiles) => {
+      if (acceptedFiles && acceptedFiles.length > 0) {
+        setError(null);
+        const file = acceptedFiles[0];
 
-  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+        if (!file.type.startsWith('image/')) {
+          setError('Please upload an image file');
+          return;
+        }
+
+        if (await isAnimatedGif(file)) {
+          setError('Animated GIFs are not supported. Please upload a static image.');
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = () => {
+          onImageUpload(reader.result);
+        };
+        reader.readAsDataURL(file);
+      }
+    },
+    [onImageUpload]
+  );
+
+  const { getRootProps, getInputProps } = useDropzone({
     onDrop,
     accept: {
-      'image/*': []
+      'image/*': [],
     },
-    maxFiles: 1
+    maxFiles: 1,
   });
-
-  const handleYotoIconSelect = async (iconData) => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      
-      // Use our proxy-image endpoint to fetch the icon
-      const proxyUrl = `/api/proxy-image?url=${encodeURIComponent(iconData.url)}`;
-      const response = await fetch(proxyUrl);
-      
-      if (!response.ok) {
-        throw new Error('Failed to fetch icon');
-      }
-      
-      // Convert the response to a data URL
-      const blob = await response.blob();
-      const reader = new FileReader();
-      
-      const dataUrl = await new Promise((resolve, reject) => {
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
-      
-      setShowYotoIconsSearch(false);
-      
-      // If onDirectPixelEdit is provided, skip the cropping stage
-      if (onDirectPixelEdit) {
-        onDirectPixelEdit(dataUrl, iconData.metadata);
-      } else {
-        onImageUpload(dataUrl, iconData.metadata);
-      }
-    } catch (error) {
-      console.error('Error fetching Yoto icon:', error);
-      setError(error.message || 'An error occurred while fetching the icon');
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleEmojiSelect = (dataUrl, metadata) => {
     setShowEmojiPicker(false);
@@ -142,22 +91,18 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
     <div className="w-full">
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-all duration-200 p-6">
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
-              onClick={() => setShowYotoIconsSearch(true)}
-              className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-500"
-            >
-              Search Yoto Icons
-            </button>
-            <button
+              type="button"
               onClick={() => setShowEmojiPicker(true)}
-              className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="px-4 py-2.5 bg-amber-500 text-white font-medium rounded-lg hover:bg-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
             >
               Choose Emoji
             </button>
             <button
+              type="button"
               onClick={handleBlankCanvas}
-              className="px-4 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
+              className="px-4 py-2.5 bg-teal-600 text-white font-medium rounded-lg hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-500"
             >
               Blank Canvas
             </button>
@@ -170,7 +115,7 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
             >
               <input {...getInputProps()} />
               <p className="text-gray-600">
-                Drag and drop an image here, or click to select
+                Drag and drop a photo here, or tap/click to upload
               </p>
             </div>
           </div>
@@ -182,17 +127,6 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
           )}
         </div>
       </div>
-
-      {showYotoIconsSearch && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-            <YotoIconsSearch
-              onIconSelect={handleYotoIconSelect}
-              onClose={() => setShowYotoIconsSearch(false)}
-            />
-          </div>
-        </div>
-      )}
 
       {showEmojiPicker && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
@@ -208,4 +142,4 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
   );
 };
 
-export default UploadWidget; 
+export default UploadWidget;

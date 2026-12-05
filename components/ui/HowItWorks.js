@@ -93,8 +93,8 @@ const HowItWorks = ({
   const steps = [
     {
       number: 1,
-      title: "Find a Starting Image",
-      description: "Upload a photo, choose an emoji, search Yoto Icons, or start from a blank 16×16 canvas.",
+      title: "Start Your Icon",
+      description: "Upload a photo, choose an emoji, or start from a blank 16×16 canvas.",
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
@@ -103,8 +103,8 @@ const HowItWorks = ({
     },
     {
       number: 2,
-      title: "Adjust Your Image",
-      description: "Crop your image and remove the background for the best pixel art results.",
+      title: "Crop & Pick a Palette",
+      description: "Frame your photo, pick a color count, or snap to a premade Yoto/pixel-art palette.",
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.5 6h9.75M10.5 6a1.5 1.5 0 11-3 0m3 0a1.5 1.5 0 10-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 01-3 0m3 0a1.5 1.5 0 00-3 0m-9.75 0h9.75" />
@@ -113,8 +113,8 @@ const HowItWorks = ({
     },
     {
       number: 3,
-      title: "Create Pixel Art",
-      description: "Optimize colors and manually edit pixels on the canvas to perfect your artwork.",
+      title: "Edit Individual Pixels",
+      description: "Tap, click, or drag on the 16×16 grid with brush, fill, eraser, eyedropper, and premade palettes.",
       icon: (
         <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />

@@ -1,24 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { RgbaStringColorPicker } from "react-colorful";
-
-const DEFAULT_STARTER_PALETTE = [
-  { r: 0, g: 0, b: 0, a: 255, rgba: 'rgba(0,0,0,1)', hex: '#000000' },
-  { r: 255, g: 255, b: 255, a: 255, rgba: 'rgba(255,255,255,1)', hex: '#ffffff' },
-  { r: 239, g: 68, b: 68, a: 255, rgba: 'rgba(239,68,68,1)', hex: '#ef4444' },
-  { r: 249, g: 115, b: 22, a: 255, rgba: 'rgba(249,115,22,1)', hex: '#f97316' },
-  { r: 250, g: 204, b: 21, a: 255, rgba: 'rgba(250,204,21,1)', hex: '#facc15' },
-  { r: 132, g: 204, b: 22, a: 255, rgba: 'rgba(132,204,22,1)', hex: '#84cc16' },
-  { r: 34, g: 197, b: 94, a: 255, rgba: 'rgba(34,197,94,1)', hex: '#22c55e' },
-  { r: 20, g: 184, b: 166, a: 255, rgba: 'rgba(20,184,166,1)', hex: '#14b8a6' },
-  { r: 56, g: 189, b: 248, a: 255, rgba: 'rgba(56,189,248,1)', hex: '#38bdf8' },
-  { r: 59, g: 130, b: 246, a: 255, rgba: 'rgba(59,130,246,1)', hex: '#3b82f6' },
-  { r: 99, g: 102, b: 241, a: 255, rgba: 'rgba(99,102,241,1)', hex: '#6366f1' },
-  { r: 168, g: 85, b: 247, a: 255, rgba: 'rgba(168,85,247,1)', hex: '#a855f7' },
-  { r: 236, g: 72, b: 153, a: 255, rgba: 'rgba(236,72,153,1)', hex: '#ec4899' },
-  { r: 146, g: 64, b: 14, a: 255, rgba: 'rgba(146,64,14,1)', hex: '#92400e' },
-  { r: 156, g: 163, b: 175, a: 255, rgba: 'rgba(156,163,175,1)', hex: '#9ca3af' },
-  { r: 75, g: 85, b: 99, a: 255, rgba: 'rgba(75,85,99,1)', hex: '#4b5563' },
-];
+import { PREMADE_PALETTES, TRANSPARENT_COLOR, getPremadePaletteColors } from '../../lib/palettes';
+import { assetPath } from '../../lib/assetPath';
 
 const PixelEditor = ({ 
   pixelatedImageUrl, // The pixelated image result from PixelArtProcessor
@@ -28,10 +11,13 @@ const PixelEditor = ({
   onCancel, // Callback to cancel and return to previous step
   onEditStateChange, // Callback to notify parent when edits are made
   metadata, // Metadata for filename generation
-  editedImageUrl = null // Add this new prop to receive the edited image URL
+  editedImageUrl = null, // Add this new prop to receive the edited image URL
+  initialPaletteId = 'auto'
 }) => {
   const [editorCanvas, setEditorCanvas] = useState(null);
-  const [colors, setColors] = useState([]); // Extracted color palette
+  const [colors, setColors] = useState([]); // Active color palette swatches
+  const [imageColors, setImageColors] = useState([]); // Colors extracted from the image
+  const [activePaletteId, setActivePaletteId] = useState(initialPaletteId);
   const [selectedColor, setSelectedColor] = useState(null);
   const [customColor, setCustomColor] = useState('#000000');
   const [showColorPicker, setShowColorPicker] = useState(false);
@@ -208,21 +194,23 @@ const PixelEditor = ({
     
     // Extract the color palette
     const extractedColors = extractColorsFromCanvas(canvas);
-    
-    // Add transparent color at the start of the palette
-    const transparentColor = {
-      r: 0,
-      g: 0,
-      b: 0,
-      a: 0,
-      rgba: 'rgba(0,0,0,0)',
-      hex: 'transparent'
-    };
-    
-    // Seed a starter palette when starting from a blank transparent canvas
-    const baseColors = extractedColors.length > 0 ? extractedColors : DEFAULT_STARTER_PALETTE;
-    const allColors = [transparentColor, ...baseColors];
+    setImageColors(extractedColors);
+
+    const resolvedPaletteId =
+      initialPaletteId && initialPaletteId !== 'auto'
+        ? initialPaletteId
+        : extractedColors.length === 0
+          ? 'yoto-brights'
+          : 'image';
+
+    const baseColors =
+      resolvedPaletteId === 'image'
+        ? extractedColors
+        : getPremadePaletteColors(resolvedPaletteId);
+
+    const allColors = [TRANSPARENT_COLOR, ...baseColors];
     const initialColor = allColors[1] || allColors[0];
+    setActivePaletteId(resolvedPaletteId);
     setColors(allColors);
     setSelectedColor(initialColor);
     setCustomColor(initialColor.hex);
@@ -913,7 +901,7 @@ const PixelEditor = ({
           const dataURL = cursorCanvas.toDataURL('image/png');
           canvas.style.cursor = `url(${dataURL}) 16 16, pointer`;
         };
-        img.src = '/icons/paintbucket.svg';
+        img.src = assetPath('/icons/paintbucket.svg');
         
       } else if (selectedColor) {
         // Add visual indicator class
@@ -1056,7 +1044,7 @@ const PixelEditor = ({
           const dataURL = cursorCanvas.toDataURL('image/png');
           canvas.style.cursor = `url(${dataURL}) 16 16, pointer`;
         };
-        img.src = '/icons/paintbucket.svg';
+        img.src = assetPath('/icons/paintbucket.svg');
       } else if (selectedColor) {
         // Add visual indicator class
         canvas.classList.add('color-mode');
@@ -1221,7 +1209,7 @@ const PixelEditor = ({
   const updateCursor = (canvas) => {
     if (isEyedropper) {
       canvas.classList.add('eyedropper-mode');
-      canvas.style.cursor = `url('/icons/eyedropper-cursor.svg') 1 20, crosshair`;
+      canvas.style.cursor = `url('${assetPath('/icons/eyedropper-cursor.svg')}') 1 20, crosshair`;
     } else if (isEraser) {
       const cursorCanvas = document.createElement('canvas');
       cursorCanvas.width = 32;
@@ -1283,7 +1271,7 @@ const PixelEditor = ({
         const dataURL = cursorCanvas.toDataURL('image/png');
         canvas.style.cursor = `url(${dataURL}) 16 16, pointer`;
       };
-      img.src = '/icons/paintbucket.svg';
+      img.src = assetPath('/icons/paintbucket.svg');
       
     } else if (selectedColor) {
       const cursorCanvas = document.createElement('canvas');
@@ -1564,43 +1552,58 @@ const PixelEditor = ({
               <h4 className="font-medium mb-2 text-gray-900 text-sm">Drawing Tools</h4>
               <div className="grid grid-cols-4 xs:grid-cols-2 gap-1.5">
                 <button 
-                  className={`flex items-center justify-center space-x-2 p-1.5 rounded-md ${
+                  className={`flex items-center justify-center space-x-1.5 p-1.5 rounded-md ${
                     isBrush ? 'bg-blue-100 border-blue-500 border-2 text-gray-900' : 'bg-gray-50 hover:bg-gray-100 text-gray-900'
                   }`}
                   onClick={toggleBrush}
                   title="Paint brush"
                 >
-                  <img src="/icons/brush.svg" alt="Brush" className="w-4 h-4" />
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M9.06 11.9l8.07-8.06a2.85 2.85 0 114.03 4.03l-8.06 8.08" />
+                    <path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 00-3-3.02z" />
+                  </svg>
                   <span className="hidden xs:inline text-xs">Brush</span>
                 </button>
                 <button 
-                  className={`flex items-center justify-center space-x-2 p-1.5 rounded-md ${
+                  className={`flex items-center justify-center space-x-1.5 p-1.5 rounded-md ${
                     isEyedropper ? 'bg-blue-100 border-blue-500 border-2 text-gray-900' : 'bg-gray-50 hover:bg-gray-100 text-gray-900'
                   }`}
                   onClick={toggleEyedropper}
                   title="Sample color from the canvas"
                 >
-                  <img src="/icons/eyedropper.svg" alt="Eyedropper" className="w-4 h-4" />
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M2 22l1-1h3l9-9" />
+                    <path d="M3 21v-3l9-9" />
+                    <path d="M15 6l3.4-3.4a2.1 2.1 0 113 3L18 9l.4.4a2.1 2.1 0 11-3 3l-3.8-3.8a2.1 2.1 0 113-3l.4.4z" />
+                  </svg>
                   <span className="hidden xs:inline text-xs">Pick</span>
                 </button>
                 <button 
-                  className={`flex items-center justify-center space-x-2 p-1.5 rounded-md ${
+                  className={`flex items-center justify-center space-x-1.5 p-1.5 rounded-md ${
                     isEraser ? 'bg-blue-100 border-blue-500 border-2 text-gray-900' : 'bg-gray-50 hover:bg-gray-100 text-gray-900'
                   }`}
                   onClick={toggleEraser}
                   title="Eraser (transparent)"
                 >
-                  <img src="/icons/eraser.svg" alt="Eraser" className="w-4 h-4" />
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M20 20H7L3 16a1 1 0 010-1.41l9.59-9.59a2 2 0 012.82 0l5.18 5.18a2 2 0 010 2.82L13 20" />
+                    <path d="M6.5 11.5l6 6" />
+                  </svg>
                   <span className="hidden xs:inline text-xs">Erase</span>
                 </button>
                 <button 
-                  className={`flex items-center justify-center space-x-2 p-1.5 rounded-md ${
+                  className={`flex items-center justify-center space-x-1.5 p-1.5 rounded-md ${
                     isPaintBucket ? 'bg-blue-100 border-blue-500 border-2 text-gray-900' : 'bg-gray-50 hover:bg-gray-100 text-gray-900'
                   }`}
                   onClick={togglePaintBucket}
                   title="Paint bucket (fill)"
                 >
-                  <img src="/icons/paintbucket.svg" alt="Paint Bucket" className="w-4 h-4" />
+                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M19 11l-8-8-8.6 8.6a2 2 0 000 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11z" />
+                    <path d="M5 2l5 5" />
+                    <path d="M2 13h15" />
+                    <path d="M22 20a2 2 0 11-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4z" />
+                  </svg>
                   <span className="hidden xs:inline text-xs">Fill</span>
                 </button>
               </div>
@@ -1647,14 +1650,43 @@ const PixelEditor = ({
               </div>
             </div>
 
-            {/* Color Palette - Now in its own container */}
-            <div className="bg-white p-2.5 rounded-lg border border-gray-200">
-              <h4 className="font-medium mb-1.5 text-gray-900 text-sm">Color Palette</h4>
-              <div className="color-palette flex flex-wrap gap-0.5 p-0.5 border border-gray-200 rounded bg-white max-h-[120px] overflow-y-auto">
+            {/* Color Palette with Premade Palette Selector */}
+            <div className="bg-white p-2.5 rounded-lg border border-gray-200 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h4 className="font-medium text-gray-900 text-sm">Color Palette</h4>
+              </div>
+              <select
+                aria-label="Choose a color palette"
+                value={activePaletteId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setActivePaletteId(nextId);
+                  const nextBase =
+                    nextId === 'image'
+                      ? imageColors
+                      : getPremadePaletteColors(nextId);
+                  const nextColors = [TRANSPARENT_COLOR, ...nextBase];
+                  setColors(nextColors);
+                  const nextSelected = nextColors[1] || nextColors[0];
+                  setSelectedColor(nextSelected);
+                  setCustomColor(nextSelected.hex);
+                }}
+                className="w-full px-2 py-1.5 text-xs border border-gray-300 rounded-md bg-white text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {imageColors.length > 0 && (
+                  <option value="image">Image Colors ({imageColors.length})</option>
+                )}
+                {PREMADE_PALETTES.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <div className="color-palette flex flex-wrap gap-0.5 p-0.5 border border-gray-200 rounded bg-white max-h-[160px] overflow-y-auto">
                 {colors.map((color, index) => (
                   <button
-                    key={index}
-                    className={`w-8 h-8 rounded-sm ${selectedColor === color ? 'ring-1 ring-blue-500' : 'border border-gray-200'}`}
+                    key={`${activePaletteId}-${index}`}
+                    className={`w-8 h-8 rounded-sm ${selectedColor?.hex === color.hex ? 'ring-2 ring-blue-500' : 'border border-gray-200'}`}
                     style={{ 
                       backgroundColor: color.rgba,
                       backgroundImage: color.a === 0 || color.a < 255
@@ -1666,7 +1698,6 @@ const PixelEditor = ({
                     onClick={() => {
                       setSelectedColor(color);
                       setCustomColor(color.hex);
-                      // Only change tools if not using paint bucket
                       if (!isPaintBucket) {
                         setIsEraser(false);
                         setIsEyedropper(false);
@@ -1678,6 +1709,9 @@ const PixelEditor = ({
                   />
                 ))}
               </div>
+              <p className="text-[11px] text-gray-500 leading-snug">
+                Yoto LED tip: Transparent and pure black pixels appear unlit on the player.
+              </p>
             </div>
           </div>
         </div>
