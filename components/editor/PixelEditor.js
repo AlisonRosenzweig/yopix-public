@@ -31,6 +31,9 @@ const PixelEditor = ({
   const historyRef = useRef([]);
   const canvasContextRef = useRef(null);
   const isInitializedRef = useRef(false);
+  const isPaintingRef = useRef(false);
+  const lastPaintedPixelRef = useRef({ x: -1, y: -1 });
+  const activePointerIdRef = useRef(null);
   const [activeTab, setActiveTab] = useState('editor');
   const [lastCanvasState, setLastCanvasState] = useState(null);
   const [canvasImageData, setCanvasImageData] = useState(null);
@@ -139,9 +142,9 @@ const PixelEditor = ({
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('pointerdown', handleClickOutside);
     };
   }, [showColorPicker]);
 
@@ -352,9 +355,10 @@ const PixelEditor = ({
   // Paint a pixel at the given coordinates
   const paintPixel = (x, y) => {
     if (!canvasContextRef.current || !isInitializedRef.current) return;
+    if (x < 0 || x >= 16 || y < 0 || y >= 16) return;
     
-    // Skip if we're painting the same pixel (prevents duplicating history)
-    if (lastPaintedPixel.x === x && lastPaintedPixel.y === y) return;
+    // Skip if we're painting the same pixel (prevents duplicating work)
+    if (lastPaintedPixelRef.current.x === x && lastPaintedPixelRef.current.y === y) return;
     
     // Always clear the pixel first to ensure we're replacing, not layering
     canvasContextRef.current.clearRect(x, y, 1, 1);
@@ -366,7 +370,33 @@ const PixelEditor = ({
     }
     
     // Update last painted pixel
+    lastPaintedPixelRef.current = { x, y };
     setLastPaintedPixel({ x, y });
+  };
+
+  // Interpolate pixels along fast mouse/touch strokes so no cells are skipped
+  const paintLine = (x0, y0, x1, y1) => {
+    let x = x0;
+    let y = y0;
+    const dx = Math.abs(x1 - x0);
+    const dy = Math.abs(y1 - y0);
+    const sx = x0 < x1 ? 1 : -1;
+    const sy = y0 < y1 ? 1 : -1;
+    let err = dx - dy;
+
+    while (true) {
+      paintPixel(x, y);
+      if (x === x1 && y === y1) break;
+      const e2 = 2 * err;
+      if (e2 > -dy) {
+        err -= dy;
+        x += sx;
+      }
+      if (e2 < dx) {
+        err += dx;
+        y += sy;
+      }
+    }
   };
 
   // Ensure clean state before capturing history
@@ -374,6 +404,9 @@ const PixelEditor = ({
     if (!canvasRef.current || !canvasContextRef.current) return;
     
     // Reset painting state first
+    isPaintingRef.current = false;
+    activePointerIdRef.current = null;
+    lastPaintedPixelRef.current = { x: -1, y: -1 };
     setIsPainting(false);
     setLastPaintedPixel({ x: -1, y: -1 });
     
@@ -394,18 +427,71 @@ const PixelEditor = ({
     setHasEdits(true);
   };
 
-  // Handle mouse up on canvas
-  const handleCanvasMouseUp = () => {
-    // Remove canvas-specific history capture since it's handled by global handler
-    setIsPainting(false);
+  // Pick a color from the canvas using the eyedropper tool
+  const samplePixelColor = (coords) => {
+    if (!canvasContextRef.current || !isInitializedRef.current) return;
+    if (coords.x < 0 || coords.x >= 16 || coords.y < 0 || coords.y >= 16) return;
+
+    const pixel = canvasContextRef.current.getImageData(coords.x, coords.y, 1, 1).data;
+    const pickedColor = {
+      r: pixel[0],
+      g: pixel[1],
+      b: pixel[2],
+      a: pixel[3],
+      rgba: `rgba(${pixel[0]},${pixel[1]},${pixel[2]},${pixel[3]/255})`,
+      hex: pixel[3] === 0 ? 'transparent' : rgbToHex(pixel[0], pixel[1], pixel[2])
+    };
+    
+    setSelectedColor(pickedColor);
+    setCustomColor(pickedColor.hex);
+    
+    // Restore the previous tool
+    setIsEyedropper(false);
+    if (previousTool === 'paintBucket') {
+      setIsPaintBucket(true);
+      setIsBrush(false);
+      setIsEraser(false);
+    } else {
+      // Default to brush for all other cases
+      setIsBrush(true);
+      setIsPaintBucket(false);
+      setIsEraser(false);
+    }
   };
 
-  // Handle mouse enter on canvas
-  const handleCanvasMouseEnter = (e) => {
-    // If mouse button is still pressed globally and we're in a painting state
-    if (isMouseDown && !isUndoingOrRedoing) {
+  // Finish an active paint stroke and commit it to undo history
+  const finishPointerStroke = (e) => {
+    if (
+      activePointerIdRef.current !== null &&
+      e?.pointerId !== undefined &&
+      e.pointerId !== activePointerIdRef.current
+    ) {
+      return;
+    }
+
+    if (canvasRef.current && e?.pointerId !== undefined) {
+      try {
+        if (canvasRef.current.hasPointerCapture?.(e.pointerId)) {
+          canvasRef.current.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore if pointer capture was already released
+      }
+    }
+
+    if (isPaintingRef.current) {
+      captureHistory();
+    } else {
+      activePointerIdRef.current = null;
+      setIsPainting(false);
+    }
+  };
+
+  // Handle pointer enter on canvas (continues drag if mouse button held outside)
+  const handleCanvasPointerEnter = (e) => {
+    if (e.pointerType === 'mouse' && isMouseDown && !isUndoingOrRedoing && !isEyedropper && !isPaintBucket) {
+      isPaintingRef.current = true;
       setIsPainting(true);
-      // Continue painting/erasing from the new position
       const coords = getPixelCoordinates(e);
       if (coords) {
         paintPixel(coords.x, coords.y);
@@ -413,24 +499,32 @@ const PixelEditor = ({
     }
   };
 
-  // Handle mouse leave on canvas
-  const handleCanvasMouseLeave = () => {
+  // Handle pointer leave on canvas
+  const handleCanvasPointerLeave = () => {
     if (canvasRef.current) {
       canvasRef.current.style.cursor = 'crosshair';
     }
   };
 
-  // Handle mouse down on canvas
-  const handleCanvasMouseDown = (e) => {
+  // Handle pointer down on canvas (works for mouse, touch, and stylus)
+  const handleCanvasPointerDown = (e) => {
+    if (!canvasContextRef.current || !isInitializedRef.current) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
+
+    // Prevent scrolling, zooming, or text selection on touch devices while drawing
+    e.preventDefault();
+
+    const coords = getPixelCoordinates(e);
+    if (!coords) return;
+
     if (isEyedropper) {
-      handleCanvasClick(e);
+      samplePixelColor(coords);
       return;
     }
     
     if (isPaintBucket) {
-      const coords = getPixelCoordinates(e);
-      if (!coords) return;
-      
+      if (!selectedColor) return;
       const pixel = canvasContextRef.current.getImageData(coords.x, coords.y, 1, 1).data;
       const targetColor = {
         r: pixel[0],
@@ -439,97 +533,61 @@ const PixelEditor = ({
         a: pixel[3]
       };
       
-      // Set fill style before flood fill
       canvasContextRef.current.fillStyle = selectedColor.rgba;
-      
-      // Perform flood fill
       floodFill(coords.x, coords.y, targetColor, selectedColor);
-      
-      // Instead of capturing history immediately, set painting state to true
-      // This will trigger the global mouse up handler to capture history
-      setIsPainting(true);
-      return;
-    }
-    
-    if (!selectedColor) return;
-    
-    // Start painting
-    setIsPainting(true);
-    
-    // Paint the initial pixel
-    const coords = getPixelCoordinates(e);
-    if (coords) {
-      paintPixel(coords.x, coords.y);
-    }
-  };
-
-  // Handle canvas click
-  const handleCanvasClick = (e) => {
-    if (!canvasContextRef.current || !isInitializedRef.current) return;
-    
-    // Calculate pixel position
-    const coords = getPixelCoordinates(e);
-    if (!coords) return;
-    
-    if (isEyedropper) {
-      // Handle eyedropper...
-      const pixel = canvasContextRef.current.getImageData(coords.x, coords.y, 1, 1).data;
-      const pickedColor = {
-        r: pixel[0],
-        g: pixel[1],
-        b: pixel[2],
-        a: pixel[3],
-        rgba: `rgba(${pixel[0]},${pixel[1]},${pixel[2]},${pixel[3]/255})`,
-        hex: rgbToHex(pixel[0], pixel[1], pixel[2])
-      };
-      
-      setSelectedColor(pickedColor);
-      setCustomColor(pickedColor.hex);
-      
-      // Restore the previous tool
-      setIsEyedropper(false);
-      if (previousTool === 'paintBucket') {
-        setIsPaintBucket(true);
-        setIsBrush(false);
-        setIsEraser(false);
-      } else {
-        // Default to brush for all other cases
-        setIsBrush(true);
-        setIsPaintBucket(false);
-        setIsEraser(false);
-      }
-      return;
-    }
-    
-    if (!selectedColor) return;
-    
-    // For single clicks with normal brush
-    if (!isPainting) {
-      paintPixel(coords.x, coords.y);
       captureHistory();
+      return;
     }
+    
+    if (!selectedColor && !isEraser) return;
+
+    // Capture pointer so dragging across pixels remains smooth on mobile/touch
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // Ignore if pointer capture is unsupported
+    }
+    
+    activePointerIdRef.current = e.pointerId;
+    isPaintingRef.current = true;
+    lastPaintedPixelRef.current = { x: -1, y: -1 };
+    setIsPainting(true);
+    paintPixel(coords.x, coords.y);
   };
 
-  // Calculate pixel coordinates from mouse event
+  // Calculate pixel coordinates from pointer event
   const getPixelCoordinates = (e) => {
     if (!canvasRef.current || !editorCanvas) return null;
     
     const rect = canvasRef.current.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+
     const scaleX = editorCanvas.width / rect.width;
     const scaleY = editorCanvas.height / rect.height;
-    
-    return {
-      x: Math.floor((e.clientX - rect.left) * scaleX),
-      y: Math.floor((e.clientY - rect.top) * scaleY)
-    };
+    const x = Math.floor((e.clientX - rect.left) * scaleX);
+    const y = Math.floor((e.clientY - rect.top) * scaleY);
+
+    if (x < 0 || x >= editorCanvas.width || y < 0 || y >= editorCanvas.height) {
+      return null;
+    }
+
+    return { x, y };
   };
 
-  // Handle mouse move on canvas
-  const handleCanvasMouseMove = (e) => {
-    if (!isPainting || !selectedColor || isEyedropper) return;
-    
+  // Handle pointer move on canvas
+  const handleCanvasPointerMove = (e) => {
+    if (!isPaintingRef.current || isEyedropper || isPaintBucket) return;
+    if (!selectedColor && !isEraser) return;
+    if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
+
+    e.preventDefault();
+
     const coords = getPixelCoordinates(e);
-    if (coords) {
+    if (!coords) return;
+
+    if (lastPaintedPixelRef.current.x >= 0 && lastPaintedPixelRef.current.y >= 0) {
+      paintLine(lastPaintedPixelRef.current.x, lastPaintedPixelRef.current.y, coords.x, coords.y);
+    } else {
       paintPixel(coords.x, coords.y);
     }
   };
@@ -543,6 +601,9 @@ const PixelEditor = ({
     setIsUndoingOrRedoing(true);
     
     // Reset painting state first
+    isPaintingRef.current = false;
+    activePointerIdRef.current = null;
+    lastPaintedPixelRef.current = { x: -1, y: -1 };
     setIsPainting(false);
     setLastPaintedPixel({ x: -1, y: -1 });
     
@@ -1235,10 +1296,11 @@ const PixelEditor = ({
     if (!canvasRef.current || !canvasContextRef.current) return;
 
     const resizeObserver = new ResizeObserver(() => {
-      if (activeTab === 'editor') {
+      if (activeTab === 'editor' && canvasRef.current && canvasContextRef.current) {
         setupCanvasScaling(canvasRef.current, canvasContextRef.current);
-        if (historyRef.current[currentStep]) {
-          canvasContextRef.current.putImageData(historyRef.current[currentStep], 0, 0);
+        const latestState = historyRef.current[currentStepRef.current];
+        if (latestState) {
+          canvasContextRef.current.putImageData(latestState, 0, 0);
         }
       }
     });
@@ -1246,7 +1308,7 @@ const PixelEditor = ({
     resizeObserver.observe(canvasRef.current.parentElement);
 
     return () => resizeObserver.disconnect();
-  }, [activeTab, currentStep]);
+  }, [activeTab]);
 
   // Add effect to handle canvas restoration
   useEffect(() => {
@@ -1257,29 +1319,28 @@ const PixelEditor = ({
     }
   }, [activeTab, lastCanvasState]);
 
-  // Add global mouse state tracking
+  // Add global pointer state tracking (handles mouse and touch releases outside canvas)
   useEffect(() => {
-    const handleGlobalMouseDown = () => {
+    const handleGlobalPointerDown = (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       setIsMouseDown(true);
     };
 
-    const handleGlobalMouseUp = () => {
+    const handleGlobalPointerUp = (e) => {
       setIsMouseDown(false);
-      // Only capture history if we were actually painting
-      if (isPainting) {
-        captureHistory();
-      }
-      setIsPainting(false);
+      finishPointerStroke(e);
     };
 
-    window.addEventListener('mousedown', handleGlobalMouseDown);
-    window.addEventListener('mouseup', handleGlobalMouseUp);
+    window.addEventListener('pointerdown', handleGlobalPointerDown);
+    window.addEventListener('pointerup', handleGlobalPointerUp);
+    window.addEventListener('pointercancel', handleGlobalPointerUp);
 
     return () => {
-      window.removeEventListener('mousedown', handleGlobalMouseDown);
-      window.removeEventListener('mouseup', handleGlobalMouseUp);
+      window.removeEventListener('pointerdown', handleGlobalPointerDown);
+      window.removeEventListener('pointerup', handleGlobalPointerUp);
+      window.removeEventListener('pointercancel', handleGlobalPointerUp);
     };
-  }, [isPainting]);
+  }, []);
 
   // Add effect to track tab changes
   useEffect(() => {
@@ -1295,7 +1356,7 @@ const PixelEditor = ({
     <div className="pixel-editor max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div className="mb-4">
         <h3 className="text-lg font-semibold text-gray-900">Pixel Editor</h3>
-        <p className="text-sm text-gray-600">Edit your pixel art by clicking or dragging on pixels</p>
+        <p className="text-sm text-gray-600">Edit your pixel art by tapping, clicking, or dragging on pixels</p>
       </div>
       
       <div className="editor-container grid grid-cols-1 lg:grid-cols-4 gap-4">
@@ -1388,19 +1449,23 @@ const PixelEditor = ({
                   />
                   <canvas
                     ref={canvasRef}
-                    onClick={handleCanvasClick}
-                    onMouseDown={handleCanvasMouseDown}
-                    onMouseMove={handleCanvasMouseMove}
-                    onMouseUp={handleCanvasMouseUp}
-                    onMouseLeave={handleCanvasMouseLeave}
-                    onMouseEnter={handleCanvasMouseEnter}
+                    onPointerDown={handleCanvasPointerDown}
+                    onPointerMove={handleCanvasPointerMove}
+                    onPointerUp={finishPointerStroke}
+                    onPointerCancel={finishPointerStroke}
+                    onPointerLeave={handleCanvasPointerLeave}
+                    onPointerEnter={handleCanvasPointerEnter}
                     className="pixel-canvas absolute inset-0"
                     style={{
                       imageRendering: 'pixelated',
                       width: '100%',
                       height: '100%',
                       aspectRatio: '1',
-                      background: 'none'
+                      background: 'none',
+                      touchAction: 'none',
+                      userSelect: 'none',
+                      WebkitUserSelect: 'none',
+                      WebkitTouchCallout: 'none'
                     }}
                   />
                 </>
@@ -1650,7 +1715,7 @@ const PixelEditor = ({
       {/* Eyedropper notification */}
       {isEyedropper && (
         <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-blue-100 text-blue-800 px-4 py-2 rounded-lg shadow-lg z-50">
-          Click on a pixel to pick its color
+          Tap or click on a pixel to pick its color
         </div>
       )}
     </div>

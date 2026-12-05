@@ -210,13 +210,13 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit }) => {
             <div className="flex-1 h-px bg-gray-300"></div>
           </div>
 
-          <form onSubmit={handleUrlSubmit} className="flex gap-2">
+          <form onSubmit={handleUrlSubmit} className="flex flex-col sm:flex-row gap-2">
             <input
               type="url"
               value={imageUrl}
               onChange={(e) => setImageUrl(e.target.value)}
               placeholder="Enter image URL"
-              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="flex-1 min-w-0 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             <button
               type="submit"
