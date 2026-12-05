@@ -1,7 +1,5 @@
 import { useState, useCallback } from 'react';
 import { useDropzone } from 'react-dropzone';
-import UnsplashSearch from './UnsplashSearch';
-import AiImageGenerator from './AiImageGenerator';
 import YotoIconsSearch from './YotoIconsSearch';
 import EmojiPicker from './EmojiPicker';
 
@@ -9,12 +7,8 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
   const [imageUrl, setImageUrl] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState(null);
-  const [showUnsplashSearch, setShowUnsplashSearch] = useState(false);
   const [showYotoIconsSearch, setShowYotoIconsSearch] = useState(false);
-  const [showAiInput, setShowAiInput] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [aiInitialPrompt, setAiInitialPrompt] = useState('');
-  const [attributionInfo, setAttributionInfo] = useState(null);
 
   // Function to check if a file is an animated GIF
   const isAnimatedGif = async (file) => {
@@ -67,7 +61,6 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
       reader.onload = () => {
         const dataUrl = reader.result;
         setImageUrl('');
-        setAttributionInfo(null); // Clear any previous attribution
         onImageUpload(dataUrl);
       };
       reader.readAsDataURL(file);
@@ -113,7 +106,6 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
       }
       
       console.log('Image fetched successfully');
-      setAttributionInfo(null); // Clear any previous attribution
       onImageUpload(data.dataUrl);
       setIsLoading(false);
     } catch (error) {
@@ -121,13 +113,6 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
       setError(error.message || 'An error occurred while fetching the image');
       setIsLoading(false);
     }
-  };
-
-  // Handle Unsplash image selection
-  const handleUnsplashImageSelect = (dataUrl, attribution) => {
-    setShowUnsplashSearch(false);
-    setAttributionInfo(attribution);
-    onImageUpload(dataUrl);
   };
 
   const handleYotoIconSelect = async (iconData) => {
@@ -171,7 +156,6 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
 
   const handleEmojiSelect = (dataUrl, metadata) => {
     setShowEmojiPicker(false);
-    setAttributionInfo(null);
     if (onEmojiSelect) {
       onEmojiSelect(dataUrl, metadata);
     } else {
@@ -184,7 +168,6 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
     canvas.width = 16;
     canvas.height = 16;
     const blankDataUrl = canvas.toDataURL('image/png');
-    setAttributionInfo(null);
     const metadata = {
       query: 'blank-canvas',
       source: 'canvas',
@@ -201,24 +184,12 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
     <div className="w-full">
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md transition-all duration-200 p-6">
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-            <button
-              onClick={() => setShowUnsplashSearch(true)}
-              className="px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              Search Unsplash
-            </button>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <button
               onClick={() => setShowYotoIconsSearch(true)}
               className="px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 focus:outline-none focus:ring-2 focus:ring-green-500"
             >
               Search Yoto Icons
-            </button>
-            <button
-              onClick={() => setShowAiInput(true)}
-              className="px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 focus:outline-none focus:ring-2 focus:ring-purple-500"
-            >
-              Generate with AI
             </button>
             <button
               onClick={() => setShowEmojiPicker(true)}
@@ -277,43 +248,12 @@ const UploadWidget = ({ onImageUpload, onDirectPixelEdit, onEmojiSelect }) => {
         </div>
       </div>
 
-      {showUnsplashSearch && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-            <UnsplashSearch
-              onImageSelect={handleUnsplashImageSelect}
-              onClose={() => setShowUnsplashSearch(false)}
-            />
-          </div>
-        </div>
-      )}
-
       {showYotoIconsSearch && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
           <div className="bg-white rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto">
             <YotoIconsSearch
               onIconSelect={handleYotoIconSelect}
               onClose={() => setShowYotoIconsSearch(false)}
-              onOpenAiGenerator={(query) => {
-                setShowYotoIconsSearch(false);
-                setAiInitialPrompt(query);
-                setShowAiInput(true);
-              }}
-            />
-          </div>
-        </div>
-      )}
-
-      {showAiInput && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-6 max-w-2xl w-full">
-            <AiImageGenerator
-              onImageSelect={onImageUpload}
-              onClose={() => {
-                setShowAiInput(false);
-                setAiInitialPrompt('');
-              }}
-              initialPrompt={aiInitialPrompt}
             />
           </div>
         </div>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 
-export default function YotoIconsSearch({ onIconSelect, onClose, onOpenAiGenerator }) {
+export default function YotoIconsSearch({ onIconSelect, onClose }) {
   const [query, setQuery] = useState('');
   const [icons, setIcons] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -135,17 +135,7 @@ export default function YotoIconsSearch({ onIconSelect, onClose, onOpenAiGenerat
 
         {!loading && hasSearched && icons.length === 0 && query && (
           <div className="text-center text-gray-500 mt-8">
-            No icons found. Try a different search term.{' '}
-            <button
-              onClick={() => {
-                const currentQuery = query.trim();
-                onClose();
-                onOpenAiGenerator(currentQuery);
-              }}
-              className="text-green-500 hover:underline"
-            >
-              Try Generating with AI
-            </button>
+            No icons found. Try a different search term.
           </div>
         )}
 
